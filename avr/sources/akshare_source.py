@@ -30,6 +30,38 @@ ORG_TYPE_MAP = {"通用": "general", "银行": "bank", "保险": "insurance", "�
 HK_REPORT_COLUMNS = {"REPORT_DATE": "报告期", "STD_ITEM_NAME": "项目名称", "AMOUNT": "金额"}
 
 
+def _patch_mini_racer_singleton() -> None:
+    """py_mini_racer 单例化（2026-12-11，修 full run 崩溃）。
+
+    akshare 的新浪日线 / 交易日历接口每次调用都新建 MiniRacer 实例，每个实例
+    要在 macOS 上预留一大块连续虚拟地址空间；350 只股票真实取数之后进程内存
+    水位很高，再新建实例会 V8 FATAL（address_pool_manager Check failed），
+    整个进程直接崩死、什么都不落盘。这里把 py_mini_racer.MiniRacer 换成一个
+    惰性单例工厂：首个实例在 import 本模块时（内存水位还低）就建好，之后
+    akshare 的每次「新建」都复用它。akshare 对实例的用法只有 eval + call，
+    新浪日线两处的 JS 同为 hk_js_decode，重复 eval 只会重复声明同一个函数，
+    复用安全。
+    """
+    import py_mini_racer
+
+    if py_mini_racer.MiniRacer is _SharedMiniRacer:
+        return  # 已打补丁，幂等
+    _SharedMiniRacer._real = py_mini_racer.MiniRacer()
+    py_mini_racer.MiniRacer = _SharedMiniRacer
+
+
+class _SharedMiniRacer:
+    """转发到共享 MiniRacer 实例的替身。"""
+
+    _real: Any = None
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._real, name)
+
+
+_patch_mini_racer_singleton()
+
+
 def _ak():
     # AKShare 用 tqdm 打印进度条；多线程下会刷屏，统一关掉（tqdm 4.66+ 认这个环境变量）
     os.environ.setdefault("TQDM_DISABLE", "1")
