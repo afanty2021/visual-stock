@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pandas as pd
 import pytest
 
@@ -136,6 +138,28 @@ def test_parse_misc():
     assert len(pb) > 500 and pb["value"].notna().all()
     d = aks.parse_daily(pd.read_csv(FIX / "hk_daily_00700.csv"))
     assert list(d.columns) == ["date", "open", "high", "low", "close"]
+
+
+def test_hk_financials_work_with_old_and_new_akshare(monkeypatch):
+    # akshare 换过一次港股三大报表接口：参数名从 (stock, symbol, indicator) 改成 (symbol, indicator, period)，
+    # 返回的列名从英文改成中文、还多带几列。两套都得取到同样的年报。
+    tables = {"现金流量表": pd.read_csv(FIX / "hk_cashflow_00700.csv"),
+              "利润表": pd.read_csv(FIX / "hk_profit_00700.csv"),
+              "资产负债表": pd.read_csv(FIX / "hk_balance_00700.csv")}
+
+    def old_akshare(stock, symbol, indicator):
+        assert (stock, indicator) == ("00700", "年度")
+        return tables[symbol]
+
+    def new_akshare(symbol, indicator, period):
+        assert (symbol, period) == ("00700", "年度")
+        renamed = tables[indicator].rename(columns={"REPORT_DATE": "报告期", "STD_ITEM_NAME": "项目名称", "AMOUNT": "金额"})
+        return renamed.assign(股票代码="00700", 项目代码="01", 标准报告期="2025-12-31 00:00:00")
+
+    want = aks.parse_hk_statements(*(tables[s] for s in ("现金流量表", "利润表", "资产负债表")))
+    for fn in (old_akshare, new_akshare):
+        monkeypatch.setattr(aks, "_ak", lambda: SimpleNamespace(stock_financial_hk_report_em=fn))
+        pd.testing.assert_frame_equal(aks.Source().financials("00700.HK"), want)
 
 
 def test_parse_roic_inputs():

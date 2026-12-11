@@ -13,6 +13,7 @@ AKShare 接口偶尔改名或改列名。哪个接口坏了，只要改本文件
 """
 from __future__ import annotations
 
+import inspect
 import os
 import time
 from datetime import date, timedelta
@@ -25,6 +26,8 @@ from .base import DataSource, NoData
 
 VALUATION_INDICATOR = {"pb": "市净率", "pe_ttm": "市盈率(TTM)"}
 ORG_TYPE_MAP = {"通用": "general", "银行": "bank", "保险": "insurance", "证券": "securities"}
+# akshare 新版把港股三大报表的列名从英文改成中文；解析统一用英文，中文列名在这里改回去
+HK_REPORT_COLUMNS = {"REPORT_DATE": "报告期", "STD_ITEM_NAME": "项目名称", "AMOUNT": "金额"}
 
 
 def _ak():
@@ -143,7 +146,7 @@ def parse_a_statements(cash: pd.DataFrame, profit: pd.DataFrame, balance: pd.Dat
 def _hk_items(df: pd.DataFrame) -> pd.DataFrame:
     if df is None or df.empty:
         return pd.DataFrame()
-    d = df.copy()
+    d = df.rename(columns={cn: en for en, cn in HK_REPORT_COLUMNS.items()})
     d["_period_end"] = pd.to_datetime(d["REPORT_DATE"], errors="coerce")
     d = d.dropna(subset=["_period_end"])
     d["fiscal_year"] = d["_period_end"].dt.year.astype(int)
@@ -210,6 +213,15 @@ def parse_cninfo_industry(df: pd.DataFrame) -> str:
 
 # ---------------- 数据源 ----------------
 
+def _hk_report(ak: Any, code: str, statement: str) -> pd.DataFrame:
+    """取港股一张年报表。akshare 新旧两套参数名都认：
+    旧版 stock_financial_hk_report_em(stock=代码, symbol=报表名, indicator="年度")，新版 (symbol=代码, indicator=报表名, period="年度")。"""
+    fn = ak.stock_financial_hk_report_em
+    if "stock" in inspect.signature(fn).parameters:
+        return _call(fn, stock=code, symbol=statement, indicator="年度")
+    return _call(fn, symbol=code, indicator=statement, period="年度")
+
+
 class Source(DataSource):
     name = "akshare"
 
@@ -242,9 +254,7 @@ class Source(DataSource):
         ak = _ak()
         sec = normalize(symbol)
         if sec.market == "HK":
-            tables = [_call(ak.stock_financial_hk_report_em, stock=sec.code, symbol=s, indicator="年度")
-                      for s in ("现金流量表", "利润表", "资产负债表")]
-            return parse_hk_statements(*tables)
+            return parse_hk_statements(*[_hk_report(ak, sec.code, s) for s in ("现金流量表", "利润表", "资产负债表")])
         em = f"{sec.exchange}{sec.code}"
         cash = _call(ak.stock_cash_flow_sheet_by_yearly_em, symbol=em)
         profit = _call(ak.stock_profit_sheet_by_yearly_em, symbol=em)
