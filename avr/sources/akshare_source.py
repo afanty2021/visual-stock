@@ -3,7 +3,8 @@
 用到的接口（2026-12 实测可用）：
   股票池       中证指数官网成分股      index_stock_cons_csindex
   估值历史     百度股市通（约 10 年）   stock_zh_valuation_baidu / stock_hk_valuation_baidu
-  日线行情     新浪（前复权）          stock_zh_a_hist_sina / stock_hk_hist_sina
+  日线行情     新浪（前复权）          stock_zh_a_hist_sina / stock_hk_hist_sina（≥1.20.46；旧版名
+                                          stock_zh_a_daily / stock_hk_daily，price() 里 hasattr 双分派）
   A 股年报     东方财富               stock_cash_flow_sheet_by_yearly_em 等三张表
   港股年报     东方财富               stock_financial_hk_report_em
   行业         A 股巨潮（中证行业分类）、港股东方财富公司资料
@@ -274,12 +275,21 @@ class Source(DataSource):
         ak = _ak()
         sec = normalize(symbol)
         if sec.market == "HK":
-            df = _call(ak.stock_hk_hist_sina, symbol=sec.code, adjust="qfq")
+            # akshare 1.20.46 把新浪日线改名 *_hist_sina 且无别名；旧版回落旧名（两代调用形状一致）
+            if hasattr(ak, "stock_hk_hist_sina"):
+                df = _call(ak.stock_hk_hist_sina, symbol=sec.code, adjust="qfq")
+            else:
+                df = _call(ak.stock_hk_daily, symbol=sec.code, adjust="qfq")
         else:
             start = (date.today() - timedelta(days=365 * 11)).strftime("%Y%m%d")
             end = date.today().strftime("%Y%m%d")
-            df = _call(ak.stock_zh_a_hist_sina, symbol=f"{sec.exchange.lower()}{sec.code}",
-                       start_date=start, end_date=end, adjust="qfq")
+            sym = f"{sec.exchange.lower()}{sec.code}"
+            if hasattr(ak, "stock_zh_a_hist_sina"):
+                df = _call(ak.stock_zh_a_hist_sina, symbol=sym,
+                           start_date=start, end_date=end, adjust="qfq")
+            else:
+                df = _call(ak.stock_zh_a_daily, symbol=sym,
+                           start_date=start, end_date=end, adjust="qfq")
         return parse_daily(df)
 
     def financials(self, symbol: str) -> pd.DataFrame:

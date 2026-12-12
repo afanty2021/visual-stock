@@ -162,6 +162,46 @@ def test_hk_financials_work_with_old_and_new_akshare(monkeypatch):
         pd.testing.assert_frame_equal(aks.Source().financials("00700.HK"), want)
 
 
+def test_price_daily_works_with_old_and_new_akshare(monkeypatch):
+    # akshare 1.20.46 把新浪日线改名 *_hist_sina 且无别名（r4 B-I4）：新版走新名，旧版回落旧名，
+    # 两代调用形状一致。不做双分派的后果：旧版用户的 AttributeError 被源链收成「取不到」，
+    # 行情/回放/交易计划静默全空、daily 仍 exit 0 报「完成」。
+    hk = pd.read_csv(FIX / "hk_daily_00700.csv")
+    cn = pd.read_csv(FIX / "a_daily_000333.csv")
+    calls = []
+
+    def hk_new(**kw):
+        assert kw == {"symbol": "00700", "adjust": "qfq"}
+        calls.append("hk_new")
+        return hk.copy()
+
+    def hk_old(**kw):
+        assert kw == {"symbol": "00700", "adjust": "qfq"}
+        calls.append("hk_old")
+        return hk.copy()
+
+    def a_new(**kw):
+        assert kw["symbol"] == "sz000333" and kw["adjust"] == "qfq" and kw["start_date"] and kw["end_date"]
+        calls.append("a_new")
+        return cn.copy()
+
+    def a_old(**kw):
+        assert kw["symbol"] == "sz000333" and kw["adjust"] == "qfq" and kw["start_date"] and kw["end_date"]
+        calls.append("a_old")
+        return cn.copy()
+
+    monkeypatch.setattr(aks, "_ak", lambda: SimpleNamespace(stock_hk_hist_sina=hk_new, stock_zh_a_hist_sina=a_new))
+    aks.Source().price("00700.HK")
+    aks.Source().price("000333.SZ")
+    assert calls == ["hk_new", "a_new"]
+
+    calls.clear()
+    monkeypatch.setattr(aks, "_ak", lambda: SimpleNamespace(stock_hk_daily=hk_old, stock_zh_a_daily=a_old))
+    pd.testing.assert_frame_equal(aks.Source().price("00700.HK"), aks.parse_daily(hk))
+    aks.Source().price("000333.SZ")
+    assert calls == ["hk_old", "a_old"]
+
+
 def test_parse_roic_inputs():
     a = aks.parse_a_statements(pd.read_csv(FIX / "a_cashflow_000333.csv"), pd.read_csv(FIX / "a_profit_000333.csv"),
                                pd.read_csv(FIX / "a_balance_000333.csv"))
