@@ -32,32 +32,55 @@ HK_REPORT_COLUMNS = {"REPORT_DATE": "报告期", "STD_ITEM_NAME": "项目名称"
 
 
 def _patch_mini_racer_singleton() -> None:
-    """py_mini_racer 单例化（2026-12-11，修 full run 崩溃）。
+    """py_mini_racer 单例化（2026-12-11，修 full run 崩溃；2026-12-12 r4 评审勘误根因）。
 
-    akshare 的新浪日线 / 交易日历接口每次调用都新建 MiniRacer 实例，每个实例
-    要在 macOS 上预留一大块连续虚拟地址空间；350 只股票真实取数之后进程内存
-    水位很高，再新建实例会 V8 FATAL（address_pool_manager Check failed），
-    整个进程直接崩死、什么都不落盘。这里把 py_mini_racer.MiniRacer 换成一个
-    惰性单例工厂：首个实例在 import 本模块时（内存水位还低）就建好，之后
-    akshare 的每次「新建」都复用它。akshare 对实例的用法只有 eval + call，
-    新浪日线两处的 JS 同为 hk_js_decode，重复 eval 只会重复声明同一个函数，
-    复用安全。
+    akshare 的新浪日线 / 交易日历接口每次调用都新建 MiniRacer 实例。r4 评审实测
+    勘误：崩溃触发=**多线程并发构造**（两个构造在 V8 初始化窗口内交叠的竞态——
+    干净小进程 3 线程并发即 FATAL SIGTRAP，先吃 4 GiB 再单线程新建则正常），
+    不是本注记初稿写的「350 只取数后内存水位高」。本仓 18:10 档线程池 workers=3、
+    每只股票重复调用，「每次新建」=高概率并发构造。这里把 py_mini_racer.MiniRacer
+    换成一个替身类：真实例在 import 本模块时（单线程、无并发窗口）就建好，akshare
+    的每次「新建」都复用它。调用图内用 JS 的共三条路径——新浪日线两处（hk_js_decode）
+    和 stock_industry_change_cninfo（cninfo.js/CryptoJS，r4 B-M4 补记），类层面替换
+    后全部收敛到同一实例；akshare 对实例只有 eval + call，重复 eval 只会重复声明
+    同一个函数，复用安全（cninfo 路径 200 轮并发实测无异样）。
+
+    权衡注记（r4 B-M3）：补丁在 import 期就 import py_mini_racer，使它从「只有取数
+    路径才需要」变成全 CLI 硬依赖（没装 akshare/py_mini_racer 时 check/track/demo
+    也起不来，实测 exit 2）。不改回惰性：惰性=首个取数时才建实例=落进线程池并发
+    窗口里构造=本案崩溃的真实触发；本项目 requirements 本就必装 akshare，硬依赖
+    是可接受的代价。
+
+    幂等护栏记在 py_mini_racer 模块属性上（r4 B-M1）：类身份比较在本模块重新执行
+    （reload 等）时会因类对象新建而恒为 False，模块属性标记才能真的幂等。
     """
     import py_mini_racer
 
-    if py_mini_racer.MiniRacer is _SharedMiniRacer:
-        return  # 已打补丁，幂等
+    if getattr(py_mini_racer, "_avr_singleton_patched", False):
+        return  # 已打补丁，幂等（模块属性标记，模块重执行也认）
+    py_mini_racer._avr_singleton_patched = True
     _SharedMiniRacer._real = py_mini_racer.MiniRacer()
     py_mini_racer.MiniRacer = _SharedMiniRacer
 
 
 class _SharedMiniRacer:
-    """转发到共享 MiniRacer 实例的替身。"""
+    """转发到共享 MiniRacer 实例的替身。
+
+    akshare 现行只用 eval/call；with 协议一并转发（r4 B-M2——Python 对 with 取的是
+    类型上的 __enter__/__exit__，实例级 __getattr__ 接不到，不转发则 with 替身会
+    TypeError）。isinstance(x, py_mini_racer.MiniRacer) 仍不认替身，现无消费方。
+    """
 
     _real: Any = None
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._real, name)
+
+    def __enter__(self) -> Any:
+        return self._real.__enter__()
+
+    def __exit__(self, *exc: Any) -> Any:
+        return self._real.__exit__(*exc)
 
 
 _patch_mini_racer_singleton()
