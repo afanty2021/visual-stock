@@ -3,7 +3,7 @@
 #   irm https://raw.githubusercontent.com/Benboerba620/visual-stock/main/install.ps1 | iex
 #
 # 也可以在下载好的项目文件夹里双击 install.bat。
-# 做的事：找 Python 3.9+（没有就用 winget 装 Python 3.12）→ 下载项目（已在项目里就跳过）
+# 做的事：找 Python 3.11+（没有就用 winget 装 Python 3.12）→ 下载项目（已在项目里就跳过）
 #        → 建独立的 Python 环境 .venv → 装依赖 → 检查配置 → 用真实数据跑 20 家典型公司 → 打开看板。
 # 不想最后自动打开看板（例如让 AI 代装时）：先运行 $env:AVR_NO_SERVE = "1"。
 # 卸载：删掉整个项目文件夹即可，不会改动系统里的其他东西（winget 装的 Python 除外）。
@@ -23,7 +23,7 @@ function Install-AhValueReversion {
 
     # 返回能用的 Python（命令 + 前置参数），找不到返回 $null。
     # 注意：Windows 自带的 python.exe 可能只是「去应用商店安装」的占位程序，必须真的运行一次才知道能不能用。
-    # 要 64 位、3.9 以上；ARM 芯片的 Windows 要 3.12 以上。32 位 Python 和 ARM 上的旧版 Python 没有 pandas 等依赖的现成安装包，装不上。
+    # 要 64 位、3.11.5 以上（akshare 钉版 1.20.76 的 Requires-Python）；ARM 芯片的 Windows 要 3.12 以上。32 位 Python 和 ARM 上的旧版 Python 没有 pandas 等依赖的现成安装包，装不上。
     function Find-Python {
         $candidates = @(
             @{ Exe = 'py'; Pre = @('-3') },
@@ -34,7 +34,7 @@ function Install-AhValueReversion {
         )
         foreach ($c in $candidates) {
             try {
-                $out = & $c.Exe @($c.Pre) -c "import sys, struct, platform; arm = platform.machine().lower() in ('arm64', 'aarch64'); ok = sys.version_info >= ((3, 12) if arm else (3, 9)) and struct.calcsize('P') == 8; print('ok' if ok else 'no'); sys.exit(0 if ok else 1)" 2>$null
+                $out = & $c.Exe @($c.Pre) -c "import sys, struct, platform; arm = platform.machine().lower() in ('arm64', 'aarch64'); ok = sys.version_info >= ((3, 12) if arm else (3, 11, 5)) and struct.calcsize('P') == 8; print('ok' if ok else 'no'); sys.exit(0 if ok else 1)" 2>$null
                 if ($LASTEXITCODE -eq 0 -and "$out" -match 'ok') { return $c }
             } catch {}
         }
@@ -42,11 +42,11 @@ function Install-AhValueReversion {
     }
 
     try {
-        Say '第 1 步：找 Python 3.9+'
+        Say '第 1 步：找 Python 3.11+'
         $py = Find-Python
         if (-not $py) {
             if (Get-Command winget -ErrorAction SilentlyContinue) {
-                Write-Host '没找到可用的 Python（要 64 位、3.9 以上；ARM 芯片的电脑要 3.12 以上），用 winget 安装 Python 3.12（只装给当前用户，不需要管理员）'
+                Write-Host '没找到可用的 Python（要 64 位、3.11.5 以上；ARM 芯片的电脑要 3.12 以上），用 winget 安装 Python 3.12（只装给当前用户，不需要管理员）'
                 winget install -e --id Python.Python.3.12 --scope user --accept-package-agreements --accept-source-agreements
                 $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine')
                 $py = Find-Python

@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/Benboerba620/visual-stock/main/install.sh | bash
 #
 # 也可以在下载好的项目文件夹里运行：bash install.sh
-# 做的事：找 Python 3.9+ → 下载项目（已在项目里就跳过）→ 建独立的 Python 环境 .venv
+# 做的事：找 Python 3.11+ → 下载项目（已在项目里就跳过）→ 建独立的 Python 环境 .venv
 #        → 装依赖 → 检查配置 → 用真实数据跑 20 家典型公司 → 打开看板。
 # 不想最后自动打开看板（例如让 AI 代装时）：加 --no-serve，或设环境变量 AVR_NO_SERVE=1。
 # 卸载：删掉整个项目文件夹即可，不会改动系统里的任何东西。
@@ -20,12 +20,12 @@ for a in "$@"; do [ "$a" = "--no-serve" ] && SERVE=0; done
 say() { printf '\n==> %s\n' "$1"; }
 fail() { printf '\n[没装好] %s\n' "$1" >&2; exit 1; }
 
-# 1. 找 Python 3.9 或更新的版本
-say "第 1 步：找 Python 3.9+"
+# 1. 找 Python 3.11.5 或更新的版本（akshare 钉版 1.20.76 的 Requires-Python 硬性要求）
+say "第 1 步：找 Python 3.11+"
 PY=""
 for c in python3 python; do
   if command -v "$c" >/dev/null 2>&1 &&
-     "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' >/dev/null 2>&1; then
+     "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11, 5) else 1)' >/dev/null 2>&1; then
     PY="$c"; break
   fi
 done
@@ -33,7 +33,7 @@ if [ -z "$PY" ]; then
   if [ "$(uname)" = "Darwin" ]; then
     fail "没找到可用的 Python。Mac 上：如果刚才弹出窗口让你安装「命令行开发者工具」，点「安装」，装完再运行一次这条命令；或者到 https://www.python.org/downloads/ 下载安装 Python 3.12，再运行一次。"
   fi
-  fail "没找到 Python 3.9+。请先安装（Ubuntu/Debian：sudo apt install python3 python3-venv），再运行一次。"
+  fail "没找到 Python 3.11+（需 3.11.5 以上，akshare 依赖的硬性要求）。请先安装（Ubuntu/Debian：sudo apt install python3 python3-venv），再运行一次。"
 fi
 echo "用 $("$PY" --version 2>&1)（$(command -v "$PY")）"
 

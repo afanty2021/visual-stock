@@ -1,3 +1,5 @@
+# akshare 1.20.76 要求 Python >= 3.11.5（其 Requires-Python），本项目下限随之抬到 3.11.5
+# （install.sh / install.ps1 / CI 下限腿同步把关；升级 akshare 版本时重新核对这一行）
 akshare==1.20.76
 pandas>=1.5
 numpy>=1.23

@@ -4,7 +4,7 @@
 
 ## 先知道这几件事
 
-- 运行环境：Python 3.9+，在仓库根目录执行命令。还没安装的，按 `INSTALL-FOR-AI.md` 装。
+- 运行环境：Python 3.11.5+（akshare==1.20.76 的 Requires-Python 硬性要求，安装脚本按此把关），在仓库根目录执行命令。还没安装的，按 `INSTALL-FOR-AI.md` 装。
 - 用一键安装装的，依赖在项目里的 `.venv`：下面的 `python` 一律换成 `.venv/bin/python`（Windows：`.venv\Scripts\python.exe -X utf8`，`-X utf8` 让中文输出和读写一律用 UTF-8，否则中文 Windows 上你读到的输出是 GBK 编码，可能是乱码）。Windows 上改这些文件（配置、`tracking/`、`reasons/`）一律存成 UTF-8：用你自己的写文件工具，不要用 PowerShell 5.1 的 `Set-Content` 或 `>`，它们默认存成 GBK 和 UTF-16。用户自己敲命令时，告诉他用 `./avr.sh <命令>`（Windows：`.\avr.bat <命令>`），效果和 `python -m avr <命令>` 一样。
 - 入口只有一个：`python -m avr <命令>`。
   - `run` 用真实数据跑（`--sample` 只跑 settings.yaml 里的 20 家典型公司，`--limit 20` 只跑前 20 只，`--symbols 600519 00700` 只跑指定股票）
